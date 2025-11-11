@@ -1,4 +1,4 @@
-import { Home, LayoutDashboard, ClipboardCheck, DollarSign, Settings, LogOut, Package, BarChart3, Upload } from "lucide-react";
+import { Home, LayoutDashboard, ClipboardCheck, DollarSign, Settings, LogOut, Package, BarChart3, Upload, Shield, Users, CheckCircle } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -18,33 +18,51 @@ const roleMenuItems = {
   client: [
     { title: "Dashboard", url: "/", icon: Home },
     { title: "My Bookings", url: "/bookings", icon: Package },
+    { title: "Payments", url: "/payments", icon: DollarSign },
     { title: "Analytics", url: "/analytics", icon: BarChart3 },
   ],
   manager: [
     { title: "Dashboard", url: "/", icon: LayoutDashboard },
-    { title: "Approvals", url: "/approvals", icon: ClipboardCheck },
+    { title: "Clients", url: "/clients", icon: Users },
+    { title: "Work Orders", url: "/work-orders", icon: Package },
+    { title: "Release Orders", url: "/release-orders", icon: ClipboardCheck },
+    { title: "Accepted R.O.", url: "/accepted-release-orders", icon: CheckCircle },
     { title: "Slots", url: "/slots", icon: Package },
     { title: "Revenue", url: "/revenue", icon: DollarSign },
+    { title: "Logs", url: "/logs", icon: ClipboardCheck },
   ],
   vp: [
     { title: "Dashboard", url: "/", icon: LayoutDashboard },
     { title: "Pending Approvals", url: "/approvals", icon: ClipboardCheck },
+    { title: "Accepted R.O.", url: "/accepted-release-orders", icon: CheckCircle },
     { title: "Reports", url: "/reports", icon: BarChart3 },
+    { title: "Logs", url: "/logs", icon: ClipboardCheck },
   ],
   pv_sir: [
     { title: "Dashboard", url: "/", icon: LayoutDashboard },
     { title: "Final Approvals", url: "/approvals", icon: ClipboardCheck },
-    { title: "Overview", url: "/overview", icon: BarChart3 },
+    { title: "Accepted R.O.", url: "/accepted-release-orders", icon: CheckCircle },
+    { title: "Analytics", url: "/analytics", icon: BarChart3 },
   ],
   accounts: [
     { title: "Dashboard", url: "/", icon: LayoutDashboard },
     { title: "Payments", url: "/payments", icon: DollarSign },
     { title: "Invoices", url: "/invoices", icon: Package },
+    { title: "Accepted R.O.", url: "/accepted-release-orders", icon: CheckCircle },
   ],
   it: [
     { title: "Dashboard", url: "/", icon: LayoutDashboard },
     { title: "Deployments", url: "/deployments", icon: Upload },
     { title: "Slot Master", url: "/slot-master", icon: Settings },
+    { title: "Accepted R.O.", url: "/accepted-release-orders", icon: CheckCircle },
+  ],
+  admin: [
+    { title: "Admin Dashboard", url: "/", icon: Shield },
+    { title: "User Management", url: "/users", icon: Users },
+    { title: "All Bookings", url: "/bookings", icon: Package },
+    { title: "System Settings", url: "/settings", icon: Settings },
+    { title: "Analytics", url: "/analytics", icon: BarChart3 },
+    { title: "Accepted R.O.", url: "/accepted-release-orders", icon: CheckCircle },
   ],
 };
 

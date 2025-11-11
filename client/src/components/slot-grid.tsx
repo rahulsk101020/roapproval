@@ -5,11 +5,19 @@ import { Check } from "lucide-react";
 import type { Slot } from "@shared/schema";
 import { cn } from "@/lib/utils";
 
+const PAGE_LABELS: Record<string, string> = {
+  main: "Landing page",
+  student_home: "Student home page",
+  student_login: "Login page",
+  aimcat_results_analysis: "AIMCAT results and analysis page",
+  chat_pages: "Chat pages",
+};
+
 interface SlotGridProps {
   slots: Slot[];
   selectedSlots?: number[];
   onSlotSelect?: (slot: Slot) => void;
-  onSlotBook?: (slot: Slot) => void;
+  onSlotInfo?: (slot: Slot) => void;
   selectable?: boolean;
   mediaType?: "all" | "website" | "mobile" | "email" | "magazine";
 }
@@ -17,26 +25,29 @@ interface SlotGridProps {
 const getGridColumns = (mediaType: string) => {
   switch (mediaType) {
     case "website":
-      return "grid-cols-2 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12";
+      // Two cards per row for maximum readability
+      return "grid-cols-1 sm:grid-cols-2 lg:grid-cols-2";
     case "mobile":
-      return "grid-cols-2 md:grid-cols-4";
+      return "grid-cols-1 sm:grid-cols-2";
     case "magazine":
-      return "grid-cols-1 md:grid-cols-2";
+      return "grid-cols-1 sm:grid-cols-2";
     case "email":
-      return "grid-cols-2 md:grid-cols-3";
+      return "grid-cols-1 sm:grid-cols-2";
     default:
-      return "grid-cols-1 md:grid-cols-2 lg:grid-cols-3";
+      return "grid-cols-1 sm:grid-cols-2";
   }
 };
 
-export function SlotGrid({ slots, selectedSlots = [], onSlotSelect, onSlotBook, selectable = false, mediaType = "all" }: SlotGridProps) {
+export function SlotGrid({ slots, selectedSlots = [], onSlotSelect, onSlotInfo, selectable = false, mediaType = "all" }: SlotGridProps) {
   return (
-    <div className={cn("grid gap-4", getGridColumns(mediaType))}>
+    <div className={cn("grid gap-5", getGridColumns(mediaType))}>
       {slots.map((slot) => {
         const isSelected = selectedSlots.includes(slot.id);
         const isAvailable = slot.status === "available";
         const isBooked = slot.status === "booked";
         const isPending = slot.status === "pending";
+        const readablePosition = String(slot.position).replace(/[-_]/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+        const readablePage = PAGE_LABELS[slot.pageType] ?? slot.pageType.replace(/_/g, " ");
         
         return (
           <Card
@@ -48,9 +59,10 @@ export function SlotGrid({ slots, selectedSlots = [], onSlotSelect, onSlotBook, 
               }
             }}
             className={cn(
-              "relative overflow-hidden transition-all duration-200 border-2 rounded-xl",
-              isAvailable && "bg-white dark:bg-card hover:scale-105 hover:shadow-2xl cursor-pointer",
+              "relative overflow-hidden transition-all duration-200 border rounded-2xl aspect-square p-4 flex flex-col",
+              isAvailable && "bg-white dark:bg-card hover:shadow-xl hover:translate-y-[-2px] cursor-pointer",
               isBooked && "bg-[#8E8E93] text-white cursor-not-allowed",
+              isPending && "bg-gray-200 text-gray-800 cursor-not-allowed",
               isSelected && "bg-[#7334AE] border-[#7334AE] text-white shadow-lg",
               isPending && "animate-pulse-border",
               !isAvailable && !isBooked && !isPending && "opacity-75"
@@ -77,38 +89,38 @@ export function SlotGrid({ slots, selectedSlots = [], onSlotSelect, onSlotBook, 
               </div>
             )}
 
-            <CardHeader>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex-1">
-                  <CardTitle className={cn("text-base capitalize", (isSelected || isBooked) && "text-white")}>
-                    {slot.pageType.replace(/_/g, " ")}
+            <CardHeader className="p-0 pb-2 relative">
+              <div className="flex items-start gap-3 pr-14">
+                <div className="flex-1 min-w-0">
+                  <div className={cn("text-[11px] uppercase tracking-wide text-muted-foreground whitespace-nowrap overflow-hidden text-ellipsis", (isSelected || isBooked) && "text-white/70")}>{slot.mediaType} • {readablePage}</div>
+                  <CardTitle className={cn("mt-1 text-lg md:text-xl whitespace-nowrap overflow-hidden text-ellipsis", (isSelected || isBooked) && "text-white")}>
+                    {readablePosition}
                   </CardTitle>
-                  <CardDescription className={cn("capitalize", (isSelected || isBooked) && "text-white/80")}>
-                    {slot.mediaType} • {slot.position}
-                  </CardDescription>
                 </div>
+              </div>
+              {!isAvailable && (
                 <Badge
                   variant={
-                    isAvailable ? "default" :
                     isBooked ? "secondary" :
                     isPending ? "outline" :
                     "destructive"
                   }
                   className={cn(
+                    "absolute top-0 right-0 text-[11px] px-2 py-0.5 whitespace-nowrap",
                     isPending && "animate-pulse",
                     isSelected && "bg-white text-[#7334AE]"
                   )}
                 >
                   {slot.status}
                 </Badge>
-              </div>
+              )}
             </CardHeader>
 
-            <CardContent>
-              <div className="space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span className={cn("text-muted-foreground", (isSelected || isBooked) && "text-white/70")}>Dimensions:</span>
-                  <span className={cn("font-medium", (isSelected || isBooked) && "text-white")}>{slot.dimensions}</span>
+            <CardContent className="p-0 flex-1 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-sm gap-3">
+                  <span className={cn("text-muted-foreground whitespace-nowrap", (isSelected || isBooked) && "text-white/70")}>Dimensions</span>
+                  <span className={cn("font-medium whitespace-nowrap overflow-hidden text-ellipsis text-right", (isSelected || isBooked) && "text-white")}>{slot.dimensions}</span>
                 </div>
 
                 {slot.magazinePageNumber && (
@@ -118,24 +130,20 @@ export function SlotGrid({ slots, selectedSlots = [], onSlotSelect, onSlotBook, 
                   </div>
                 )}
 
-                <div className="flex justify-between items-center pt-2 border-t">
-                  <div>
-                    <div className={cn("text-xs text-muted-foreground", (isSelected || isBooked) && "text-white/70")}>Price</div>
-                    <div className={cn("text-xl font-bold", (isSelected || isBooked) ? "text-white" : "text-primary")}>
-                      ₹{slot.pricing}
-                    </div>
-                  </div>
-                  
-                  {isAvailable && onSlotBook && !selectable && (
+                <div className="flex items-center pt-2 border-t gap-3">
+                  <div className="flex-1" />
+                  {onSlotInfo && (
                     <Button 
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSlotBook(slot);
+                        onSlotInfo(slot);
                       }} 
-                      variant={isSelected ? "secondary" : "default"}
-                      data-testid={`button-book-${slot.id}`}
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0 whitespace-nowrap"
+                      data-testid={`button-info-${slot.id}`}
                     >
-                      Book Now
+                      Info
                     </Button>
                   )}
                   

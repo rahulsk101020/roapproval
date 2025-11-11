@@ -3,7 +3,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Enums
-export const userRoleEnum = pgEnum("user_role", ["client", "manager", "vp", "pv_sir", "accounts", "it"]);
+export const userRoleEnum = pgEnum("user_role", ["client", "manager", "vp", "pv_sir", "accounts", "it", "admin"]);
 export const mediaTypeEnum = pgEnum("media_type", ["website", "mobile", "email", "magazine"]);
 export const pageTypeEnum = pgEnum("page_type", ["main", "course", "webinar", "student_login", "student_home", "other"]);
 export const slotStatusEnum = pgEnum("slot_status", ["available", "booked", "pending", "expired"]);
@@ -23,6 +23,27 @@ export const paymentTypeEnum = pgEnum("payment_type", ["full", "installment", "p
 export const paymentStatusEnum = pgEnum("payment_status", ["pending", "completed", "failed", "partial"]);
 export const approvalStatusEnum = pgEnum("approval_status", ["pending", "approved", "rejected"]);
 export const bannerStatusEnum = pgEnum("banner_status", ["pending", "approved", "rejected", "active", "expired"]);
+export const workOrderStatusEnum = pgEnum("work_order_status", [
+  "draft",
+  "quoted",
+  "client_accepted",
+  "rejected",
+  "paid",
+  "active",
+  "completed",
+]);
+export const releaseOrderStatusEnum = pgEnum("release_order_status", [
+  "issued",
+  "pending_banner_upload",
+  "pending_manager_review",
+  "pending_vp_review",
+  "pending_pv_review",
+  "accepted",
+  "ready_for_it",
+  "deployed",
+]);
+export const invoiceTypeEnum = pgEnum("invoice_type", ["proforma", "tax_invoice"]);
+export const addonTypeEnum = pgEnum("addon_type", ["email", "whatsapp"]);
 
 // Users table
 export const users = pgTable("users", {
@@ -31,9 +52,10 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   role: userRoleEnum("role").notNull().default("client"),
-  businessSchoolName: text("business_school_name").notNull(),
-  schoolAddress: text("school_address").notNull(),
-  gstNumber: text("gst_number").notNull(),
+  businessSchoolName: text("business_school_name"),
+  schoolAddress: text("school_address"),
+  gstNumber: text("gst_number"),
+  isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -41,7 +63,7 @@ export const insertUserSchema = createInsertSchema(users).omit({ id: true, creat
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
-// Signup schema - all business fields required
+// Signup schema - business fields required for clients
 export const signupSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
   email: z.string().email("Invalid email address"),
@@ -51,6 +73,18 @@ export const signupSchema = z.object({
   gstNumber: z.string().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GST number format"),
 });
 export type SignupData = z.infer<typeof signupSchema>;
+
+// Admin creation schema - business fields optional
+export const adminCreateSchema = z.object({
+  name: z.string().min(2, "Name must be at least 2 characters"),
+  email: z.string().email("Invalid email address"),
+  phone: z.string().min(10, "Phone number must be at least 10 digits"),
+  role: z.enum(["client", "manager", "vp", "pv_sir", "accounts", "it", "admin"]),
+  businessSchoolName: z.string().optional(),
+  schoolAddress: z.string().optional(),
+  gstNumber: z.string().optional(),
+});
+export type AdminCreateData = z.infer<typeof adminCreateSchema>;
 
 // OTP codes table
 export const otpCodes = pgTable("otp_codes", {
@@ -76,10 +110,14 @@ export const slots = pgTable("slots", {
   pricing: decimal("pricing", { precision: 10, scale: 2 }).notNull(),
   status: slotStatusEnum("status").default("available").notNull(),
   isBlocked: boolean("is_blocked").default(false).notNull(), // Manager can block slots
+  blockReason: text("block_reason"),
+  blockedById: integer("blocked_by_id").references(() => users.id),
+  blockStart: date("block_start"),
   magazinePageNumber: integer("magazine_page_number"), // Only for magazine media type
   layoutData: text("layout_data"), // JSON string for manager's drag-drop layout
   reservedByUserId: integer("reserved_by_user_id").references(() => users.id),
   reservedAt: timestamp("reserved_at"),
+  blockUntil: date("block_until"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -96,12 +134,13 @@ export const bookings = pgTable("bookings", {
   endDate: date("end_date").notNull(),
   status: bookingStatusEnum("status").default("pending_manager").notNull(),
   totalAmount: decimal("total_amount", { precision: 10, scale: 2 }).notNull(),
-  paymentType: paymentTypeEnum("payment_type").notNull(),
+  paymentType: paymentTypeEnum("payment_type"),
+  workOrderId: integer("work_order_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
-export const insertBookingSchema = createInsertSchema(bookings).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertBookingSchema = createInsertSchema(bookings).omit({ id: true, createdAt: true, updatedAt: true, paymentType: true });
 export type InsertBooking = z.infer<typeof insertBookingSchema>;
 export type Booking = typeof bookings.$inferSelect;
 
@@ -183,10 +222,15 @@ export type Proposal = typeof proposals.$inferSelect;
 // Invoices table
 export const invoices = pgTable("invoices", {
   id: serial("id").primaryKey(),
-  bookingId: integer("booking_id").notNull().references(() => bookings.id),
-  fileUrl: text("file_url").notNull(),
+  bookingId: integer("booking_id").references(() => bookings.id),
+  workOrderId: integer("work_order_id").references(() => workOrders.id),
+  amount: decimal("amount", { precision: 10, scale: 2 }).default("0").notNull(),
+  status: paymentStatusEnum("status").default("pending").notNull(),
+  fileUrl: text("file_url"),
   generatedById: integer("generated_by_id").notNull().references(() => users.id),
   generatedAt: timestamp("generated_at").defaultNow().notNull(),
+  invoiceType: invoiceTypeEnum("invoice_type").default("tax_invoice").notNull(),
+  dueDate: date("due_date"),
 });
 
 export const insertInvoiceSchema = createInsertSchema(invoices).omit({ id: true, generatedAt: true });
@@ -234,3 +278,87 @@ export const versionHistory = pgTable("version_history", {
 export const insertVersionHistorySchema = createInsertSchema(versionHistory).omit({ id: true, createdAt: true });
 export type InsertVersionHistory = z.infer<typeof insertVersionHistorySchema>;
 export type VersionHistory = typeof versionHistory.$inferSelect;
+
+// Work Orders
+export const workOrders = pgTable("work_orders", {
+  id: serial("id").primaryKey(),
+  clientId: integer("client_id").notNull().references(() => users.id),
+  businessSchoolName: text("business_school_name"), // snapshot for RO
+  contactName: text("contact_name"),
+  status: workOrderStatusEnum("status").default("draft").notNull(),
+  paymentMode: paymentTypeEnum("payment_mode").default("full").notNull(),
+  totalAmount: decimal("total_amount", { precision: 10, scale: 2 }).default("0").notNull(),
+  gstPercent: decimal("gst_percent", { precision: 5, scale: 2 }).default("0").notNull(),
+  poUrl: text("po_url"),
+  quotedById: integer("quoted_by_id").references(() => users.id),
+  createdById: integer("created_by_id").references(() => users.id),
+  createdByName: text("created_by_name"),
+  createdOnDate: date("created_on_date"),
+  createdOnTime: text("created_on_time"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertWorkOrderSchema = createInsertSchema(workOrders).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertWorkOrder = z.infer<typeof insertWorkOrderSchema>;
+export type WorkOrder = typeof workOrders.$inferSelect;
+
+export const workOrderItems = pgTable("work_order_items", {
+  id: serial("id").primaryKey(),
+  workOrderId: integer("work_order_id").notNull().references(() => workOrders.id),
+  slotId: integer("slot_id").references(() => slots.id),
+  addonType: addonTypeEnum("addon_type"),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  unitPrice: decimal("unit_price", { precision: 10, scale: 2 }).notNull(),
+  subtotal: decimal("subtotal", { precision: 10, scale: 2 }).notNull(),
+  bannerUrl: text("banner_url"),
+});
+
+export const insertWorkOrderItemSchema = createInsertSchema(workOrderItems).omit({ id: true });
+export type InsertWorkOrderItem = z.infer<typeof insertWorkOrderItemSchema>;
+export type WorkOrderItem = typeof workOrderItems.$inferSelect;
+
+// Release Orders
+export const releaseOrders = pgTable("release_orders", {
+  id: serial("id").primaryKey(),
+  workOrderId: integer("work_order_id").notNull().references(() => workOrders.id),
+  roNumber: text("ro_number"),
+  status: releaseOrderStatusEnum("status").default("issued").notNull(),
+  issuedAt: timestamp("issued_at").defaultNow().notNull(),
+  pdfUrl: text("pdf_url"),
+  createdById: integer("created_by_id").references(() => users.id),
+  paymentStatus: paymentStatusEnum("payment_status").default("pending").notNull(),
+  accountsInvoiceUrl: text("accounts_invoice_url"),
+});
+
+export const insertReleaseOrderSchema = createInsertSchema(releaseOrders).omit({ id: true, issuedAt: true });
+export type InsertReleaseOrder = z.infer<typeof insertReleaseOrderSchema>;
+export type ReleaseOrder = typeof releaseOrders.$inferSelect;
+
+export const releaseOrderItems = pgTable("release_order_items", {
+  id: serial("id").primaryKey(),
+  releaseOrderId: integer("release_order_id").notNull().references(() => releaseOrders.id),
+  workOrderItemId: integer("work_order_item_id").notNull().references(() => workOrderItems.id),
+  bannerId: integer("banner_id").references(() => banners.id),
+});
+
+export const insertReleaseOrderItemSchema = createInsertSchema(releaseOrderItems).omit({ id: true });
+export type InsertReleaseOrderItem = z.infer<typeof insertReleaseOrderItemSchema>;
+export type ReleaseOrderItem = typeof releaseOrderItems.$inferSelect;
+
+// Activity Logs
+export const activityLogs = pgTable("activity_logs", {
+  id: serial("id").primaryKey(),
+  actorId: integer("actor_id").references(() => users.id),
+  actorRole: userRoleEnum("actor_role"),
+  action: text("action").notNull(), // e.g., work_order_rejected
+  entityType: text("entity_type").notNull(), // e.g., work_order
+  entityId: integer("entity_id").notNull(),
+  metadata: text("metadata"), // JSON string
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertActivityLogSchema = createInsertSchema(activityLogs).omit({ id: true, createdAt: true });
+export type InsertActivityLog = z.infer<typeof insertActivityLogSchema>;
+export type ActivityLog = typeof activityLogs.$inferSelect;
